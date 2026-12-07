@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: blob:">
+  <title>ADB Grid</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="tab-grid">
+  <header>
+    <label>Colunas <input id="cols" type="number" min="1" max="10" value="4"></label>
+    <label>Qualidade
+      <select id="quality">
+        <option value="auto" selected>Automática (original)</option>
+        <option value="baixa">Baixa (480p · 15fps)</option>
+        <option value="media">Média (720p · 30fps)</option>
+        <option value="alta">Alta (1280p · 60fps)</option>
+      </select>
+    </label>
+    <label><input id="all" type="checkbox"> Todos</label>
+    <label title="Toca no PC o áudio do aparelho escolhido (Android 11+)"><input id="audio" type="checkbox"> Áudio</label>
+    <label title="Decodifica o vídeo pela placa de vídeo (desmarque se houver falhas na imagem)"><input id="hw" type="checkbox" checked> GPU</label>
+    <label title="Mostra fps, fila de decodificação e quadros descartados em cada aparelho"><input id="stats" type="checkbox"> Estatísticas</label>
+    <button id="unfocus" hidden>⤡ Voltar à grade</button>
+    <span class="sep"></span>
+    <button id="install">Instalar APK</button>
+    <input id="cmd" placeholder="comando shell"><button id="run">Executar</button>
+    <input id="sargs" placeholder="opções extras do scrcpy (só para o botão 🖥)" title="Opcional. Vai junto quando você abre um aparelho no scrcpy pelo botão 🖥. Ex.: --max-size 1024 --show-touches --turn-screen-off">
+  </header>
+  <nav id="tabs">
+    <button data-tab="grid" class="active">📱 Aparelhos</button>
+    <button data-tab="files">📁 Arquivos</button>
+    <button data-tab="apps">📦 Apps</button>
+    <button data-tab="net">🌐 Conexão</button>
+    <button data-tab="overview">ℹ️ Visão Geral</button>
+    <button data-tab="about">ℹ️ Sobre</button>
+    <span class="sep"></span>
+    <button id="logtoggle" title="Mostrar ou ocultar o log (Ctrl+L)">📜 Log</button>
+  </nav>
+  <div id="statusbar">
+    <span class="sblabel">Aparelho</span>
+    <select id="sbDev" class="devsel" title="Aparelho usado em todas as abas"></select>
+    <span id="sbAct" class="sbact" title="Atividade em primeiro plano">—</span>
+    <button id="sbStop" title="Forçar parada do app">✕</button>
+    <button id="sbRestart" title="Reiniciar o app">↻</button>
+    <button id="sbInfo" title="Informações do app em primeiro plano">ℹ</button>
+    <span class="sep"></span>
+    <button id="sbVolDown" title="Diminuir o volume do aparelho">🔉 Vol −</button>
+    <span id="sbVol" class="sbvol" title="Volume de mídia do aparelho" hidden></span>
+    <button id="sbVolUp" title="Aumentar o volume do aparelho">🔊 Vol +</button>
+    <button id="sbMute" title="Mudo (liga/desliga)">🔇 Mudo</button>
+    <span id="sbBat" class="sbbat" title="Tensão · temperatura · carga da bateria"></span>
+  </div>
+  <main id="grid"></main>
+
+  <section id="ovView" class="view" hidden>
+    <div class="vbar">
+      <button id="ovRefresh">⟳ Atualizar</button>
+      <span class="sep"></span>
+      <button data-act="screenshot" title="Captura de tela (salva no PC)">📷 Captura</button>
+      <button data-act="power" title="Ligar / bloquear a tela">🔒 Tela</button>
+      <button data-act="reboot" title="Reiniciar">🔄 Reiniciar</button>
+      <button data-act="recovery" title="Reiniciar no Recovery">Recovery</button>
+      <button data-act="bootloader" title="Reiniciar no Bootloader">Bootloader</button>
+      <button data-act="shutdown" title="Desligar">⏻ Desligar</button>
+    </div>
+    <div id="ovCard" class="ovcard"></div>
+  </section>
+
+  <section id="filesView" class="view" hidden>
+    <div class="vbar">
+      <button id="fsUp" title="Pasta acima">⬆</button>
+      <input id="fsPath" class="grow" value="/sdcard/">
+      <button id="fsGo">Ir</button><button id="fsRefresh" title="Atualizar">⟳</button>
+      <button id="fsViewList" class="on" title="Lista">☰</button><button id="fsViewThumbs" title="Miniaturas">▦</button>
+      <span class="quick"><button data-p="/sdcard/">Início</button><button data-p="/sdcard/Download/">Download</button><button data-p="/sdcard/DCIM/">DCIM</button><button data-p="/sdcard/Pictures/">Imagens</button></span>
+    </div>
+    <div class="vbar">
+      <button id="fsPull">⬇ Baixar para o PC</button><button id="fsPush">⬆ Enviar arquivos</button>
+      <button id="fsMkdir">📁 Nova pasta</button><button id="fsRename">✏ Renomear</button><button id="fsDelete">🗑 Excluir</button>
+      <span class="sep"></span><span id="fsInfo"></span>
+    </div>
+    <div class="tablewrap" id="fsWrap">
+      <table id="fsTable">
+        <thead><tr><th><input type="checkbox" id="fsAll"></th><th></th><th>Nome</th><th>Tamanho</th><th>Modificado</th><th>Permissões</th></tr></thead>
+        <tbody id="fsBody"></tbody>
+      </table>
+      <div id="fsGrid" class="fsgrid" hidden></div>
+    </div>
+  </section>
+
+  <section id="appsView" class="view" hidden>
+    <div class="vbar apbar">
+      <input id="apSearch" class="filter" placeholder="Filtro">
+      <label class="chk"><input type="checkbox" id="apSystem"> Pacote do Sistema</label>
+      <span id="apCount"></span>
+      <span class="sep"></span>
+      <button id="apInstall" title="Instalar APK">＋</button>
+      <button id="apZoomIn" title="Ícones maiores">🔍＋</button>
+      <button id="apZoomOut" title="Ícones menores">🔍－</button>
+      <button id="apGrid" class="on" title="Grade">▦</button>
+      <button id="apList" title="Lista">☰</button>
+      <button id="apRefresh" title="Atualizar">⟳</button>
+    </div>
+    <div id="apScroll" class="apscroll"><div id="apBox" class="apgrid"></div></div>
+    <div id="apInfo" class="info"></div>
+  </section>
+
+  <section id="aboutView" class="view" hidden aria-label="Sobre">
+    <div id="abRoot" class="about"></div>
+  </section>
+
+  <section id="netView" class="view" hidden>
+    <div class="card">
+      <h3>Conectar por Wi-Fi</h3>
+      <div class="vbar">
+        <input id="ip" placeholder="IP do aparelho" size="16"><input id="port" type="number" min="1" max="65535" placeholder="Porta (vazio = 5555)">
+        <button id="connect">Conectar</button>
+        <button id="scan" title="Procura a porta do adb nesse IP e conecta">Escanear portas</button>
+        <button id="scanStop" hidden>Parar</button>
+        <button id="mdns" title="Busca aparelhos anunciados na rede (mDNS)">Buscar na rede</button>
+      </div>
+      <div class="hint">A porta da Depuração sem fio muda com frequência: use <b>Escanear portas</b> para achá-la e conectar sozinho.</div>
+    </div>
+    <div class="card">
+      <h3>Conexões recentes</h3>
+      <div class="vbar">
+        <button id="recRemove" title="Remove da lista as conexões marcadas">Remover selecionados</button>
+        <button id="recDedup" title="Mantém só a conexão mais recente de cada IP">Remover duplicados por IP</button>
+        <button id="recClear">Limpar lista</button>
+        <span class="sep"></span><span id="recCount" class="hint"></span>
+      </div>
+      <div class="tablewrap recwrap">
+        <table>
+          <thead><tr><th><input type="checkbox" id="recAll"></th><th>Endereço</th><th>Último uso</th><th></th></tr></thead>
+          <tbody id="recBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Aparelhos do adb (USB e Wi-Fi)</h3>
+      <div class="vbar"><button id="devRefresh">⟳ Atualizar</button><span class="sep"></span><span class="hint">Clique numa linha conectada para usá-la na barra superior.</span></div>
+      <div class="tablewrap recwrap">
+        <table>
+          <thead><tr><th>Tipo</th><th>Serial</th><th>Modelo</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="devBody"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="card">
+      <h3>Parear (Depuração sem fio, Android 11+)</h3>
+      <div class="vbar">
+        <input id="pairAddr" placeholder="IP:porta de pareamento" size="22"><input id="pairCode" placeholder="Código de 6 dígitos" size="14" maxlength="6">
+        <button id="pair">Parear</button>
+      </div>
+      <div class="hint">No aparelho: Opções do desenvolvedor › Depuração sem fio › Parear dispositivo com código.</div>
+    </div>
+    <div class="card">
+      <h3>Ferramentas do adb</h3>
+      <div class="vbar">
+        <button id="tcpip" title="Faz o adb do aparelho USB escutar na porta 5555 e conecta pelo IP do Wi-Fi">Ativar Wi-Fi (tcpip)</button>
+        <span class="hint">Usa o aparelho escolhido na barra superior (precisa estar conectado por USB).</span>
+      </div>
+      <div class="vbar">
+        <button id="netDisconnectAll">Desconectar todos (Wi-Fi)</button><button id="netRestart">Reiniciar servidor adb</button>
+        <span class="sep"></span><span id="adbVer"></span>
+      </div>
+    </div>
+  </section>
+
+  <section id="logwrap">
+    <div id="logbar">
+      <b>Log</b><span class="sep"></span>
+      <button id="logclear" title="Limpar">Limpar</button>
+      <button id="logcopy" title="Copiar tudo">Copiar</button>
+      <button id="logmax" title="Maximizar / restaurar">⤢ Maximizar</button>
+      <button id="logwin" title="Abrir em janela separada">🗗 Janela</button>
+      <button id="loghide" title="Ocultar o log (Ctrl+L mostra de novo)">✕ Ocultar</button>
+    </div>
+    <pre id="log"></pre>
+  </section>
+
+  <div id="viewer" hidden>
+    <div class="vtop">
+      <b id="vTitle"></b><span id="vCount"></span><span class="sep"></span>
+      <button id="vPrev" title="Anterior (←)">◀</button><button id="vNext" title="Próxima (→)">▶</button>
+      <button id="vZoomOut" title="Diminuir (-)">－</button><button id="vZoomIn" title="Aumentar (+)">＋</button>
+      <button id="vFit" title="Ajustar à tela (0)">Ajustar</button><button id="v100" title="Tamanho real (1)">100%</button>
+      <button id="vRot" title="Girar (R)">⟳ Girar</button><button id="vDl" title="Baixar para o PC">⬇ Baixar</button>
+      <button id="vClose" title="Fechar (Esc)">✕</button>
+    </div>
+    <div id="vStage"><img id="vImg" alt="" draggable="false"></div>
+    <div id="vInfo"></div>
+  </div>
+
+  <div id="ctxMenu" hidden></div>
+
+  <dialog id="propsDlg">
+    <h3 id="propsTitle">Propriedades</h3>
+    <table class="props"><tbody id="propsBody"></tbody></table>
+    <div class="dlgbtns"><button id="propsClose">Fechar</button><button id="propsCopy">Copiar</button></div>
+  </dialog>
+
+  <dialog id="askDlg">
+    <form method="dialog">
+      <label id="askTitle"></label>
+      <input id="askInput" autocomplete="off">
+      <div class="dlgbtns"><button value="ok">OK</button><button value="cancel">Cancelar</button></div>
+    </form>
+  </dialog>
+
+  <script src="renderer.js"></script>
+  <script src="tabs.js"></script>
+  <script src="statusbar.js"></script>
+  <script src="viewer.js"></script>
+  <script src="files.js"></script>
+  <script src="apps.js"></script>
+  <script src="overview.js"></script>
+  <script src="net.js"></script>
+  <script src="about.js"></script>
+  <script src="boot.js"></script>
+</body>
+</html>

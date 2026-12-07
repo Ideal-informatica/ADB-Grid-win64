@@ -1,0 +1,51 @@
+{
+  "name": "adb-grid",
+  "version": "0.12.4",
+  "description": "Vários aparelhos Android em uma única tela (ADB + scrcpy-server)",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "fetch-bin": "node scripts/fetch-binaries.js",
+    "test": "node test/protocol.test.js && node test/parsers.test.js && node test/zipicon.test.js && node test/overview.test.js && node test/icons.test.js && node test/presence.test.js && node test/apkicon.test.js && node test/winstate.test.js && node test/meta.test.js && node test/about.test.js",
+    "dist": "npm run fetch-bin && electron-builder",
+    "pack:win": "electron-packager . ADB-Grid --platform=win32 --arch=x64 --electron-version=45.5.0 --out=dist --overwrite --asar --icon=build/icon.ico --extra-resource=resources --ignore=^/(resources|scripts|test|dist|docs|build|\\.github|\\.gitignore|README\\.md)"
+  },
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "@electron/packager": "^20.3.1"
+  },
+  "build": {
+    "appId": "br.local.adbgrid",
+    "productName": "ADB Grid",
+    "files": [
+      "src/**/*"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": "resources"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
+    "linux": {
+      "target": "AppImage"
+    },
+    "mac": {
+      "target": "dmg"
+    }
+  },
+  "author": "Ismael Pereira (Ideal Informática)",
+  "homepage": "https://github.com/Ideal-informatica/ADB-Grid-win64#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Ideal-informatica/ADB-Grid-win64.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Ideal-informatica/ADB-Grid-win64/issues"
+  }
+}
